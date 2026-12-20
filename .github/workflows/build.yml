@@ -4910,44 +4910,6 @@ jobs:
           mv ../Image ./Image
           zip -r "../$ZIP_NAME" ./*
 
-      - name: 收集 OnePlus UX 调度内核模块
-        id: collect-ux-modules
-        if: inputs.android_version == 'android13' && inputs.kernel_version == '5.15'
-        run: |
-          set -euo pipefail
-          dest="$RUNNER_TEMP/oplus-ux-modules"
-          rm -rf "$dest"
-          mkdir -p "$dest"
-
-          for module_name in sched-walt.ko oplus_bsp_sched_assist.ko oplus_binder_strategy.ko; do
-            while IFS= read -r -d '' module; do
-              relative="${module#"$KERNEL_ROOT"/}"
-              mkdir -p "$dest/$(dirname "$relative")"
-              cp "$module" "$dest/$relative"
-            done < <(find "$KERNEL_ROOT/out" -type f -name "$module_name" -print0)
-          done
-
-          module_count="$(find "$dest" -type f -name '*.ko' | wc -l)"
-          if [ "$module_count" -eq 0 ]; then
-            echo "::error::编译成功，但 out 目录中没有找到 OnePlus UX 调度模块"
-            exit 1
-          fi
-
-          (
-            cd "$dest"
-            zip -9 -r "$GITHUB_WORKSPACE/Android13-5.15-OnePlus-UX-modules.zip" .
-          )
-          find "$dest" -type f -name '*.ko' -print
-
-      - name: 上传 OnePlus UX 调度模块
-        if: steps.collect-ux-modules.outcome == 'success'
-        uses: actions/upload-artifact@v6
-        with:
-          name: Android13-5.15-OnePlus-UX-modules
-          path: Android13-5.15-OnePlus-UX-modules.zip
-          if-no-files-found: error
-          compression-level: 9
-
       - name: 构建 Boot 镜像 (Android 12)
         if: inputs.source_mode != 'custom_git' && inputs.android_version == 'android12'
         working-directory: bootimgs
