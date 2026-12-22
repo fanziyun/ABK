@@ -4910,6 +4910,75 @@ jobs:
           mv ../Image ./Image
           zip -r "../$ZIP_NAME" ./*
 
+      - name: 收集 OPlus UX 调度内核模块
+        id: collect-oplus-ux-modules
+        if: always() && inputs.android_version == 'android13' && inputs.kernel_version == '5.15'
+        run: |
+          set -euo pipefail
+          dest="$RUNNER_TEMP/oplus-ux-module-artifacts"
+          rm -rf "$dest"
+          mkdir -p "$dest/modules" "$dest/metadata"
+
+          module_count=0
+          for root in "$KERNEL_ROOT/out" "$KERNEL_ROOT/bazel-bin"; do
+            [ -d "$root" ] || continue
+            while IFS= read -r -d '' module; do
+              relative="${module#"$root"/}"
+              case "$relative" in
+                */common/*) relative="${relative#*/common/}" ;;
+              esac
+              mkdir -p "$dest/modules/$(dirname "$relative")"
+              cp "$module" "$dest/modules/$relative"
+              module_count=$((module_count + 1))
+            done < <(
+              find "$root" -type f \
+                \( -path '*/common/kernel/oplus_cpu/*.ko' \
+                -o -path '*/common/kernel/sched/walt/*.ko' \) \
+                -print0
+            )
+          done
+
+          if [ "$module_count" -eq 0 ]; then
+            echo "::error::编译完成，但未找到 OPlus UX 调度模块"
+            exit 1
+          fi
+
+          for metadata_name in Module.symvers vmlinux.symvers System.map .config; do
+            metadata_file="$(
+              find "$KERNEL_ROOT/out" "$KERNEL_ROOT/bazel-bin" \
+                -type f -name "$metadata_name" -print -quit 2>/dev/null || true
+            )"
+            if [ -n "$metadata_file" ]; then
+              cp "$metadata_file" "$dest/metadata/$metadata_name"
+            fi
+          done
+
+          {
+            echo "module_commit=${{ inputs.nyasu_modules }}"
+            echo "android_version=${{ inputs.android_version }}"
+            echo "kernel_version=${{ inputs.kernel_version }}.${{ inputs.sub_level }}"
+            echo "os_patch_level=${{ inputs.os_patch_level }}"
+            echo "module_count=$module_count"
+          } > "$dest/BUILD_INFO.txt"
+
+          find "$dest/modules" -type f -name '*.ko' -print | sort
+          (
+            cd "$dest"
+            find . -type f ! -name SHA256SUMS -print0 |
+              sort -z |
+              xargs -0 sha256sum > SHA256SUMS
+            zip -9 -r "$GITHUB_WORKSPACE/Oplus-UX-${{ inputs.android_version }}-${{ inputs.kernel_version }}.zip" .
+          )
+
+      - name: 上传 OPlus UX 调度内核模块
+        if: always() && steps.collect-oplus-ux-modules.outcome == 'success'
+        uses: actions/upload-artifact@v6
+        with:
+          name: OPlus-UX-modules-${{ inputs.android_version }}-${{ inputs.kernel_version }}-${{ inputs.sub_level }}-${{ inputs.os_patch_level }}
+          path: Oplus-UX-${{ inputs.android_version }}-${{ inputs.kernel_version }}.zip
+          if-no-files-found: error
+          compression-level: 9
+
       - name: 构建 Boot 镜像 (Android 12)
         if: inputs.source_mode != 'custom_git' && inputs.android_version == 'android12'
         working-directory: bootimgs
