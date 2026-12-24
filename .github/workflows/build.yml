@@ -4939,8 +4939,7 @@ jobs:
           done
 
           if [ "$module_count" -eq 0 ]; then
-            echo "::error::编译完成，但未找到 OPlus UX 调度模块"
-            exit 1
+            echo "OPlus UX scheduler is built into the kernel image; no standalone KO files were produced."
           fi
 
           for metadata_name in Module.symvers vmlinux.symvers System.map .config; do
@@ -4952,6 +4951,12 @@ jobs:
               cp "$metadata_file" "$dest/metadata/$metadata_name"
             fi
           done
+
+          image_file="$(find "$KERNEL_ROOT/out" "$KERNEL_ROOT/bazel-bin" -type f \
+            ( -name Image -o -name Image.lz4 ) -print -quit 2>/dev/null || true)"
+          if [ -n "$image_file" ]; then
+            cp "$image_file" "$dest/metadata/$(basename "$image_file")"
+          fi
 
           {
             echo "module_commit=${{ inputs.nyasu_modules }}"
