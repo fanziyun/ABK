@@ -4953,7 +4953,7 @@ jobs:
           done
 
           image_file="$(find "$KERNEL_ROOT/out" "$KERNEL_ROOT/bazel-bin" -type f \
-            ( -name Image -o -name Image.lz4 ) -print -quit 2>/dev/null || true)"
+            \( -name Image -o -name Image.lz4 \) -print -quit 2>/dev/null || true)"
           if [ -n "$image_file" ]; then
             cp "$image_file" "$dest/metadata/$(basename "$image_file")"
           fi
